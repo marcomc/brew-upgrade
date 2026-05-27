@@ -10,6 +10,7 @@ HOMEBREW_LOG="${HOME}/Library/Logs/brew-upgrade.log"
 BREW_PATH="/opt/homebrew/bin/brew"
 EMAIL_SUMMARY=false
 EMAIL_TO=""
+EMAIL_FROM=""
 EMAIL_FROM_NAME="brew-upgrade"
 EMAIL_SUBJECT_PREFIX="[brew-upgrade]"
 EMAIL_CONFIG="${HOME}/.config/msmtp/config"
@@ -17,9 +18,11 @@ DRY_RUN=false
 DRY_RUN_EMAIL=false
 INFO_PACKAGE=""
 SCRIPT_VERSION="0.4.0"
+BREW_EXIT_CODE=""
 
 BREW_UPGRADE_ARGS=()
 STDOUT_LINES=()
+ERROR_LINES=()
 UPGRADED_ITEMS=()
 CASK_ITEMS=()
 DRY_RUN_ITEMS=()
@@ -34,6 +37,7 @@ Options:
   --config <path>                 Config file path. Default: ~/.brew-upgrade.conf
   --email-summary                 Enable summary email after run completion.
   --email-to <address>            Recipient address (any valid email domain).
+  --email-from <address>          Sender address for the From header.
   --email-from-name <name>        Email display name.
   --email-subject-prefix <text>   Subject prefix.
   --email-config <path>           msmtp config path.
@@ -65,12 +69,13 @@ apply_config_value() {
   raw_value="$2"
 
   case "${key}" in
-    HOMEBREW_LOG|BREW_PATH|EMAIL_TO|EMAIL_FROM_NAME|EMAIL_SUBJECT_PREFIX|EMAIL_CONFIG)
+    HOMEBREW_LOG|BREW_PATH|EMAIL_TO|EMAIL_FROM|EMAIL_FROM_NAME|EMAIL_SUBJECT_PREFIX|EMAIL_CONFIG)
       parsed_value="$(eval "printf '%s' ${raw_value}")"
       case "${key}" in
         HOMEBREW_LOG) HOMEBREW_LOG="${parsed_value}" ;;
         BREW_PATH) BREW_PATH="${parsed_value}" ;;
         EMAIL_TO) EMAIL_TO="${parsed_value}" ;;
+        EMAIL_FROM) EMAIL_FROM="${parsed_value}" ;;
         EMAIL_FROM_NAME) EMAIL_FROM_NAME="${parsed_value}" ;;
         EMAIL_SUBJECT_PREFIX) EMAIL_SUBJECT_PREFIX="${parsed_value}" ;;
         EMAIL_CONFIG) EMAIL_CONFIG="${parsed_value}" ;;
@@ -180,6 +185,15 @@ add_unique_dry_run_item() {
   fi
 }
 
+add_error_line() {
+  local line
+
+  line="$1"
+  if [[ -n "${line}" ]]; then
+    ERROR_LINES+=("${line}")
+  fi
+}
+
 parse_stdout_line() {
   local line
   local dry_run_name
@@ -234,6 +248,7 @@ run_brew_command() {
     local stderr_timestamp
 
     append_log "${line}"
+    add_error_line "${line}"
     stderr_timestamp="$(date +"%Y/%m/%d %H:%M:%S")"
     printf '> %s | %s\n' "${stderr_timestamp}" "${line}" >&2
   done <"${stderr_file}"
@@ -246,6 +261,7 @@ build_summary() {
   local status_text
   local now_text
   local host_text
+  local failure_details
   local formulae_text
   local casks_text
   local dry_run_text
@@ -255,6 +271,7 @@ build_summary() {
   status_text="$1"
   now_text="$(date '+%Y-%m-%d %H:%M:%S %Z')"
   host_text="$(hostname)"
+  failure_details="$(build_failure_details "${status_text}")"
 
   if [[ "${DRY_RUN}" == "true" ]]; then
     if [[ "${#DRY_RUN_ITEMS[@]}" -gt 0 ]]; then
@@ -270,6 +287,7 @@ Date/Time: ${now_text}
 Host: ${host_text}
 Status: ${status_text}
 Mode: dry-run (no packages installed)
+${failure_details}
 
 Updates Available:
 ${dry_run_text}
@@ -305,6 +323,7 @@ brew-upgrade summary
 Date/Time: ${now_text}
 Host: ${host_text}
 Status: ${status_text}
+${failure_details}
 
 Formulae Upgraded:
 ${formulae_text}
@@ -315,6 +334,160 @@ ${casks_text}
 Log Path:
 ${HOMEBREW_LOG}
 EOF_SUMMARY
+}
+
+build_failure_details() {
+  local status_text
+
+  status_text="$1"
+
+  if [[ "${status_text}" != *failure* ]]; then
+    return
+  fi
+
+  printf '\nFailure Details:\n'
+  if [[ -n "${BREW_EXIT_CODE}" ]]; then
+    printf 'Exit Code: %s\n' "${BREW_EXIT_CODE}"
+  fi
+
+  if [[ "${#ERROR_LINES[@]}" -eq 0 ]]; then
+    printf 'No Homebrew stderr details were captured. Check the full log and rerun manually if needed.\n'
+    return
+  fi
+
+  printf '\n'
+  print_actionable_errors
+  printf '\n'
+  print_stderr_tail 10
+}
+
+is_primary_error_line() {
+  local line
+
+  line="$1"
+  case "${line}" in
+    Error:*|*": Error:"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_error_detail_line() {
+  local line
+
+  line="$1"
+  case "${line}" in
+    curl:\ *|fatal:*|Failed\ *|*PROTOCOL_ERROR*|*Download\ failed*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+print_actionable_errors() {
+  local line
+  local index
+  local include_details
+  local found
+
+  include_details=false
+  found=false
+
+  printf 'Actionable Errors:\n'
+  index=0
+  while [[ "${index}" -lt "${#ERROR_LINES[@]}" ]]; do
+    line="${ERROR_LINES[${index}]}"
+
+    if is_primary_error_line "${line}"; then
+      printf '%s\n' "- ${line}"
+      include_details=true
+      found=true
+    elif [[ "${include_details}" == "true" ]] && is_error_detail_line "${line}"; then
+      printf '%s\n' "- ${line}"
+      found=true
+    else
+      include_details=false
+    fi
+
+    index=$((index + 1))
+  done
+
+  if [[ "${found}" != "true" ]]; then
+    printf '(none captured; stderr tail follows)\n'
+  fi
+}
+
+print_stderr_tail() {
+  local max_lines
+  local start_index
+  local index
+  local line
+
+  max_lines="$1"
+  start_index=0
+  if [[ "${#ERROR_LINES[@]}" -gt "${max_lines}" ]]; then
+    start_index=$((${#ERROR_LINES[@]} - max_lines))
+  fi
+
+  printf 'Stderr Tail:\n'
+  if [[ "${start_index}" -gt 0 ]]; then
+    printf '(last %s stderr lines)\n' "${max_lines}"
+  fi
+
+  index="${start_index}"
+  while [[ "${index}" -lt "${#ERROR_LINES[@]}" ]]; do
+    line="${ERROR_LINES[${index}]}"
+    printf '%s\n' "- ${line}"
+    index=$((index + 1))
+  done
+}
+
+latest_actionable_error_line() {
+  local index
+  local line
+
+  index=$((${#ERROR_LINES[@]} - 1))
+  while [[ "${index}" -ge 0 ]]; do
+    line="${ERROR_LINES[${index}]}"
+    if is_primary_error_line "${line}"; then
+      printf '%s\n' "${line}"
+      return 0
+    fi
+    index=$((index - 1))
+  done
+
+  return 1
+}
+
+failure_notification_message() {
+  local mode_text
+  local detail
+  local last_error_index
+
+  mode_text="$1"
+  detail="Check the email summary or log for details."
+
+  if detail="$(latest_actionable_error_line)"; then
+    :
+  elif [[ "${#ERROR_LINES[@]}" -gt 0 ]]; then
+    last_error_index=$((${#ERROR_LINES[@]} - 1))
+    detail="${ERROR_LINES[${last_error_index}]}"
+  fi
+
+  printf 'Homebrew %s failed: %s\n' "${mode_text}" "${detail}"
+}
+
+notify_user() {
+  local title
+  local message
+  local sound_name
+
+  title="$1"
+  message="$2"
+  sound_name="$3"
+
+  osascript - "${title}" "${message}" "${sound_name}" <<'APPLESCRIPT'
+on run argv
+  display notification (item 2 of argv) with title (item 1 of argv) sound name (item 3 of argv)
+end run
+APPLESCRIPT
 }
 
 extract_from_address() {
@@ -369,7 +542,14 @@ send_summary_email() {
     return
   fi
 
-  from_address="$(extract_from_address "${resolved_email_config}")"
+  from_address="${EMAIL_FROM}"
+  if [[ -z "${from_address}" ]]; then
+    from_address="$(extract_from_address "${resolved_email_config}")"
+  fi
+  if [[ -z "${from_address}" ]]; then
+    warn_message "EMAIL_FROM is not configured and msmtp config has no from. Skipping email summary."
+    return
+  fi
   subject="${EMAIL_SUBJECT_PREFIX} brew upgrade ${status_text} on $(hostname)"
   message_date="$(LC_ALL=C date -R)"
   summary_body="$(build_summary "${status_text}")"
@@ -832,6 +1012,14 @@ while [[ "$#" -gt 0 ]]; do
       EMAIL_TO="$2"
       shift 2
       ;;
+    --email-from)
+      if [[ -z "${2:-}" ]]; then
+        printf 'Error: --email-from requires an address.\n' >&2
+        exit 2
+      fi
+      EMAIL_FROM="$2"
+      shift 2
+      ;;
     --email-from-name)
       if [[ -z "${2:-}" ]]; then
         printf 'Error: --email-from-name requires a value.\n' >&2
@@ -914,21 +1102,24 @@ if [[ "${RETVAL}" -eq 0 ]]; then
   run_brew_command "${BREW_PATH}" upgrade "${BREW_UPGRADE_ARGS[@]}"
   RETVAL=$?
 fi
+BREW_EXIT_CODE="${RETVAL}"
 
 if [[ "${RETVAL}" -eq 0 ]]; then
   if [[ "${DRY_RUN}" == "true" ]]; then
-    osascript -e 'display notification "Homebrew dry run completed. No packages were installed." with title "brew upgrade" sound name "Purr"'
+    notify_user "brew upgrade" "Homebrew dry run completed. No packages were installed." "Purr"
     send_summary_email "dry-run success"
   else
-    osascript -e 'display notification "Homebrew packages were upgraded successfully!" with title "brew upgrade" sound name "Purr"'
+    notify_user "brew upgrade" "Homebrew packages were upgraded successfully!" "Purr"
     send_summary_email "success"
   fi
 else
   if [[ "${DRY_RUN}" == "true" ]]; then
-    osascript -e 'display notification "Homebrew dry run failed. Check the log for more details." with title "brew upgrade" sound name "Sosumi"'
+    notification_message="$(failure_notification_message "dry run")"
+    notify_user "brew upgrade" "${notification_message}" "Sosumi"
     send_summary_email "dry-run failure"
   else
-    osascript -e 'display notification "Homebrew packages upgrade failed. Check the log for more details." with title "brew upgrade" sound name "Sosumi"'
+    notification_message="$(failure_notification_message "upgrade")"
+    notify_user "brew upgrade" "${notification_message}" "Sosumi"
     send_summary_email "failure"
   fi
 fi

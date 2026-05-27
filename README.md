@@ -4,6 +4,20 @@
 logs output to a file, shows a desktop notification on success/failure, and can send a
 plain-text summary email through `msmtp`.
 
+## Table of Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Install](#install)
+- [User Configuration File](#user-configuration-file)
+- [CLI](#cli)
+- [Failure Reports](#failure-reports)
+- [Testing](#testing)
+- [Gmail Setup for msmtp](#gmail-setup-for-msmtp)
+- [LaunchAgent](#launchagent)
+- [Security Notes](#security-notes)
+- [Project Files](#project-files)
+
 ## Features
 
 - Runs Homebrew update and upgrade in one command.
@@ -13,6 +27,7 @@ plain-text summary email through `msmtp`.
 - Captures both `stdout` and `stderr` from Homebrew operations into the log.
 - Forwards unknown options to `brew upgrade` (example: `--greedy`).
 - Sends macOS notifications with different sounds for success/failure.
+- Splits failure emails into actionable errors and raw stderr tail details.
 - Optionally sends a summary email (success or failure) when the run completes.
 
 ## Requirements
@@ -59,6 +74,7 @@ Supported keys:
 - `HOMEBREW_LOG`
 - `BREW_PATH`
 - `EMAIL_TO`
+- `EMAIL_FROM`
 - `EMAIL_FROM_NAME`
 - `EMAIL_SUBJECT_PREFIX`
 - `EMAIL_CONFIG`
@@ -83,6 +99,7 @@ Then edit values for your environment (paths, sender name, recipient email, etc.
 - `--config <path>`: Path to user config file. Default: `~/.brew-upgrade.conf`
 - `--email-summary`: Enable summary email sending.
 - `--email-to <address>`: Recipient address (any domain; not limited to Gmail).
+- `--email-from <address>`: Sender address for the `From` header.
 - `--email-from-name <display name>`: Display name for `From` header.
 - `--email-subject-prefix <text>`: Subject prefix.
 - `--email-config <path>`: Path to `msmtp` config.
@@ -145,6 +162,29 @@ Check logs:
 
 ```bash
 tail -f ~/Library/Logs/brew-upgrade.log
+```
+
+## Failure Reports
+
+When a scheduled run reports `failure`, check the `Failure Details` section in
+the summary email first. It includes:
+
+- `Exit Code`: the Homebrew command status returned by the script.
+- `Actionable Errors`: captured Homebrew `Error:` lines and closely related
+  details such as `curl` failures.
+- `Stderr Tail`: the last captured stderr lines for nearby cleanup or download
+  context.
+
+The macOS failure notification also prefers the latest actionable Homebrew
+`Error:` line over later cleanup warnings. The full append-only log remains
+available at `~/Library/Logs/brew-upgrade.log`.
+
+## Testing
+
+Run the regression tests:
+
+```bash
+make test
 ```
 
 ## Gmail Setup for msmtp

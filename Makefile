@@ -13,7 +13,7 @@ LAUNCHAGENT_TEMPLATE ?= launchagent/com.homebrew.upgrade.plist
 LAUNCHAGENT_LABEL ?= com.homebrew.upgrade
 LAUNCHAGENT_DEST ?= $(HOME)/Library/LaunchAgents/$(LAUNCHAGENT_LABEL).plist
 
-.PHONY: help install uninstall launchagent-install launchagent-uninstall token-helper-install
+.PHONY: help install test uninstall launchagent-install launchagent-uninstall token-helper-install
 
 help: ## Show available targets
 	@awk 'BEGIN { FS = ":.*##" } /^[a-zA-Z_-]+:.*##/ { printf "  %-24s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -28,6 +28,9 @@ install: ## Install script and seed user config
 		echo "Config already exists at $(CONFIG_DEST) (left unchanged)"; \
 	fi
 	@echo "Installed $(TARGET) to $(BINDIR)/$(TARGET)"
+
+test: ## Run regression tests
+	tests/failure-reporting.sh
 
 token-helper-install: ## Install OAuth helper that exchanges the Keychain refresh token
 	@mkdir -p "$(BINDIR)"
