@@ -117,6 +117,7 @@ HOMEBREW_LOG="${TMPDIR}/homebrew.log"
 EMAIL_TO="ops@example.org"
 EMAIL_FROM="brew-upgrade@example.org"
 EMAIL_FROM_NAME="\$(touch "${TMPDIR}/config-eval-pwned")"
+EMAIL_SUBJECT_PREFIX="\$HOME_BACKUP \${HOME}/subject \$USER_NAME \${USER}/suffix"
 EMAIL_CONFIG="\$HOME/msmtp.conf"
 EOF_CONFIG
 touch "${TMPDIR}/home/msmtp.conf"
@@ -124,7 +125,7 @@ touch "${TMPDIR}/home/msmtp.conf"
 export TEST_OSASCRIPT_LOG="${TMPDIR}/osascript.log"
 
 set +e
-PATH="${TMPDIR}/bin:${PATH}" HOME="${TMPDIR}/home" "${REPO_ROOT}/brew-upgrade.sh" \
+PATH="${TMPDIR}/bin:${PATH}" HOME="${TMPDIR}/home" USER="config-user" "${REPO_ROOT}/brew-upgrade.sh" \
   --config "${TMPDIR}/config" \
   --greedy \
   --email-summary \
@@ -144,6 +145,7 @@ fi
 
 literal_from_marker="From: \$(touch \""
 assert_file_contains "${TMPDIR}/stdout" "${literal_from_marker}"
+assert_file_contains "${TMPDIR}/stdout" "Subject: \$HOME_BACKUP ${TMPDIR}/home/subject \$USER_NAME config-user/suffix"
 assert_file_contains "${TMPDIR}/stdout" "Failure Details:"
 assert_file_contains "${TMPDIR}/stdout" "Exit Code: 42"
 assert_file_contains "${TMPDIR}/stdout" "Actionable Errors:"
@@ -162,7 +164,7 @@ assert_text_not_contains "${notification_text}" "Homebrew upgrade failed: rmdir:
 : >"${TEST_OSASCRIPT_LOG}"
 
 set +e
-PATH="${TMPDIR}/bin:${PATH}" HOME="${TMPDIR}/home" FAKE_BREW_SCENARIO="update-warning-upgrade-silent-failure" "${REPO_ROOT}/brew-upgrade.sh" \
+PATH="${TMPDIR}/bin:${PATH}" HOME="${TMPDIR}/home" USER="config-user" FAKE_BREW_SCENARIO="update-warning-upgrade-silent-failure" "${REPO_ROOT}/brew-upgrade.sh" \
   --config "${TMPDIR}/config" \
   --greedy \
   --email-summary \

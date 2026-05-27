@@ -61,13 +61,58 @@ trim_whitespace() {
 }
 
 expand_known_config_variables() {
+  local input
+  local output
+  local index
+  local next_char
+
+  input="$1"
+  output=""
+  index=0
+
+  while [[ "${index}" -lt "${#input}" ]]; do
+    if [[ "${input:${index}:7}" == "\${HOME}" ]]; then
+      output+="${HOME}"
+      index=$((index + 7))
+    elif [[ "${input:${index}:7}" == "\${USER}" ]]; then
+      output+="${USER}"
+      index=$((index + 7))
+    elif [[ "${input:${index}:5}" == "\$HOME" ]]; then
+      next_char="${input:$((index + 5)):1}"
+      if [[ -z "${next_char}" || ! "${next_char}" =~ ^[[:alnum:]_]$ ]]; then
+        output+="${HOME}"
+        index=$((index + 5))
+      else
+        output+="${input:${index}:1}"
+        index=$((index + 1))
+      fi
+    elif [[ "${input:${index}:5}" == "\$USER" ]]; then
+      next_char="${input:$((index + 5)):1}"
+      if [[ -z "${next_char}" || ! "${next_char}" =~ ^[[:alnum:]_]$ ]]; then
+        output+="${USER}"
+        index=$((index + 5))
+      else
+        output+="${input:${index}:1}"
+        index=$((index + 1))
+      fi
+    else
+      output+="${input:${index}:1}"
+      index=$((index + 1))
+    fi
+  done
+
+  printf '%s\n' "${output}"
+}
+
+expand_path() {
   local value
 
   value="$1"
-  value="${value//\$\{HOME\}/${HOME}}"
-  value="${value//\$HOME/${HOME}}"
-  value="${value//\$\{USER\}/${USER}}"
-  value="${value//\$USER/${USER}}"
+  if [[ "${value}" == ~/* ]]; then
+    printf '%s/%s\n' "${HOME}" "${value#~/}"
+    return
+  fi
+
   printf '%s\n' "${value}"
 }
 
@@ -186,18 +231,6 @@ contains_item() {
   done
 
   return 1
-}
-
-expand_path() {
-  local raw_path
-
-  raw_path="$1"
-  if [[ "${raw_path}" == ~/* ]]; then
-    printf '%s/%s\n' "${HOME}" "${raw_path#~/}"
-    return
-  fi
-
-  printf '%s\n' "${raw_path}"
 }
 
 add_unique_item() {
