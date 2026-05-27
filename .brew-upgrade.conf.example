@@ -4,7 +4,8 @@
 #   cp .brew-upgrade.conf.example ~/.brew-upgrade.conf
 #
 # Format is simple KEY=VALUE (bash-style env file, no sections).
-# Empty/commented keys are ignored.
+# Values may be quoted. $HOME, ${HOME}, $USER, and ${USER} are expanded; other
+# shell syntax is kept literal. Empty/commented keys are ignored.
 
 # Log file path used by the script.
 HOMEBREW_LOG="$HOME/Library/Logs/brew-upgrade.log"

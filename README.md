@@ -64,6 +64,8 @@ make launchagent-uninstall
 
 `brew-upgrade` supports a user config file in the same style as `raiplaysound-cli`:
 plain `KEY=VALUE` lines (bash-style env file, no sections).
+Values may be quoted. `$HOME`, `${HOME}`, `$USER`, and `${USER}` are expanded;
+other shell syntax is treated as literal text.
 
 Default location:
 
@@ -172,8 +174,8 @@ the summary email first. It includes:
 - `Exit Code`: the Homebrew command status returned by the script.
 - `Actionable Errors`: captured Homebrew `Error:` lines and closely related
   details such as `curl` failures.
-- `Stderr Tail`: the last captured stderr lines for nearby cleanup or download
-  context.
+- `Stderr Tail`: the last stderr lines from the failing Homebrew command for
+  nearby cleanup or download context.
 
 The macOS failure notification also prefers the latest actionable Homebrew
 `Error:` line over later cleanup warnings. The full append-only log remains

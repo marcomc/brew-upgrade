@@ -60,6 +60,48 @@ trim_whitespace() {
   printf '%s\n' "${input}"
 }
 
+expand_known_config_variables() {
+  local value
+
+  value="$1"
+  value="${value//\$\{HOME\}/${HOME}}"
+  value="${value//\$HOME/${HOME}}"
+  value="${value//\$\{USER\}/${USER}}"
+  value="${value//\$USER/${USER}}"
+  printf '%s\n' "${value}"
+}
+
+parse_config_value() {
+  local raw_value
+  local value
+  local first_char
+  local last_char
+  local quote_style
+
+  raw_value="$1"
+  value="${raw_value}"
+  quote_style="none"
+
+  if [[ "${#value}" -ge 2 ]]; then
+    first_char="${value:0:1}"
+    last_char="${value: -1}"
+
+    if [[ "${first_char}" == '"' && "${last_char}" == '"' ]]; then
+      value="${value:1:${#value}-2}"
+      quote_style="double"
+    elif [[ "${first_char}" == "'" && "${last_char}" == "'" ]]; then
+      value="${value:1:${#value}-2}"
+      quote_style="single"
+    fi
+  fi
+
+  if [[ "${quote_style}" != "single" ]]; then
+    value="$(expand_known_config_variables "${value}")"
+  fi
+
+  printf '%s\n' "${value}"
+}
+
 apply_config_value() {
   local key
   local raw_value
@@ -70,7 +112,7 @@ apply_config_value() {
 
   case "${key}" in
     HOMEBREW_LOG|BREW_PATH|EMAIL_TO|EMAIL_FROM|EMAIL_FROM_NAME|EMAIL_SUBJECT_PREFIX|EMAIL_CONFIG)
-      parsed_value="$(eval "printf '%s' ${raw_value}")"
+      parsed_value="$(parse_config_value "${raw_value}")"
       case "${key}" in
         HOMEBREW_LOG) HOMEBREW_LOG="${parsed_value}" ;;
         BREW_PATH) BREW_PATH="${parsed_value}" ;;
@@ -185,15 +227,6 @@ add_unique_dry_run_item() {
   fi
 }
 
-add_error_line() {
-  local line
-
-  line="$1"
-  if [[ -n "${line}" ]]; then
-    ERROR_LINES+=("${line}")
-  fi
-}
-
 parse_stdout_line() {
   local line
   local dry_run_name
@@ -225,9 +258,11 @@ run_brew_command() {
   local stderr_file
   local status
   local line
+  local -a command_error_lines
 
   stdout_file="$(mktemp)"
   stderr_file="$(mktemp)"
+  command_error_lines=()
 
   if "$@" >"${stdout_file}" 2>"${stderr_file}"; then
     status=0
@@ -248,12 +283,15 @@ run_brew_command() {
     local stderr_timestamp
 
     append_log "${line}"
-    add_error_line "${line}"
+    command_error_lines+=("${line}")
     stderr_timestamp="$(date +"%Y/%m/%d %H:%M:%S")"
     printf '> %s | %s\n' "${stderr_timestamp}" "${line}" >&2
   done <"${stderr_file}"
 
   rm -f -- "${stdout_file}" "${stderr_file}"
+  if [[ "${status}" -ne 0 ]]; then
+    ERROR_LINES=("${command_error_lines[@]}")
+  fi
   return "${status}"
 }
 
@@ -459,13 +497,14 @@ latest_actionable_error_line() {
 failure_notification_message() {
   local mode_text
   local detail
+  local latest_error
   local last_error_index
 
   mode_text="$1"
   detail="Check the email summary or log for details."
 
-  if detail="$(latest_actionable_error_line)"; then
-    :
+  if latest_error="$(latest_actionable_error_line)"; then
+    detail="${latest_error}"
   elif [[ "${#ERROR_LINES[@]}" -gt 0 ]]; then
     last_error_index=$((${#ERROR_LINES[@]} - 1))
     detail="${ERROR_LINES[${last_error_index}]}"
