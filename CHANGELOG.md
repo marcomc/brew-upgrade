@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.1] - 2026-05-27 - Regression test for failure summaries
+
+### Added
+
+- Added a regression test for failure summaries where an actionable Homebrew
+  error is followed by less useful stderr cleanup noise.
+
+### Changed
+
+- Failure emails now include the Homebrew exit code, separate actionable
+  `Error:` lines from the raw stderr tail, and keep the tail for context.
+- Failure notifications now prefer the latest actionable Homebrew `Error:`
+  line instead of the final stderr line.
+- Failure details now use stderr from the Homebrew command that failed instead
+  of carrying over warnings from an earlier successful command.
+- Summary emails can now set an explicit `EMAIL_FROM` address, useful for Gmail
+  plus aliases that are accepted by the configured account.
+- README troubleshooting guidance now explains how to read the failure report
+  sections and how to run regression tests.
+
+### Fixed
+
+- Config values are now parsed as data instead of evaluated as shell, while
+  preserving documented `$HOME` and `$USER` expansion.
+
 ## [0.4.0] - 2026-03-12
 
 ### Added
