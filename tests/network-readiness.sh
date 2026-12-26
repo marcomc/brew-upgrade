@@ -97,7 +97,11 @@ probe_count="$(wc -l <"${tmp_dir}/probes")"
 [[ "${sleep_count}" -eq 5 && "${probe_count}" -eq 12 ]]
 grep -Fq 'Error: Homebrew network endpoints unavailable after readiness retries: https://formulae.brew.sh/api/formula.json' "${tmp_dir}/email"
 expected_host="$(/usr/sbin/scutil --get ComputerName 2>/dev/null || hostname -s)"
-grep -Fq "From: ${expected_host} <brew@example.org>" "${tmp_dir}/email"
+expected_host="${expected_host//$'\r'/ }"
+expected_host="${expected_host//$'\n'/ }"
+expected_host="${expected_host//\\/\\\\}"
+expected_host="${expected_host//\"/\\\"}"
+grep -Fq "From: \"${expected_host}\" <brew@example.org>" "${tmp_dir}/email"
 
 : >"${tmp_dir}/probes"
 NETWORK_SCENARIO=unavailable "${repo_root}/brew-upgrade.sh" --config "${tmp_dir}/config"
@@ -107,5 +111,27 @@ brew_calls="$(cat "${tmp_dir}/brew-calls")"
 NETWORK_SCENARIO=unavailable "${repo_root}/brew-upgrade.sh" --config "${tmp_dir}/config" \
   --email-summary --email-to ops@example.org --email-from brew@example.org \
   --email-from-name 'Custom Sender' --email-config "${tmp_dir}/msmtp.conf" --dry-run-email >"${tmp_dir}/email"
-grep -Fq 'From: Custom Sender <brew@example.org>' "${tmp_dir}/email"
+grep -Fq 'From: "Custom Sender" <brew@example.org>' "${tmp_dir}/email"
+NETWORK_SCENARIO=unavailable "${repo_root}/brew-upgrade.sh" --config "${tmp_dir}/config" \
+  --email-summary --email-to ops@example.org --email-from brew@example.org \
+  --email-from-name 'Office, "Mac"\Desk' --email-config "${tmp_dir}/msmtp.conf" \
+  --dry-run-email >"${tmp_dir}/email"
+grep -Fq 'From: "Office, \"Mac\"\\Desk" <brew@example.org>' "${tmp_dir}/email"
+NETWORK_SCENARIO=unavailable "${repo_root}/brew-upgrade.sh" --config "${tmp_dir}/config" \
+  --email-summary --email-to ops@example.org --email-from brew@example.org \
+  --email-from-name $'Office\r\nInjected: value' --email-config "${tmp_dir}/msmtp.conf" \
+  --dry-run-email >"${tmp_dir}/email"
+grep -Fq 'From: "Office  Injected: value" <brew@example.org>' "${tmp_dir}/email"
+if grep -q '^Injected:' "${tmp_dir}/email"; then
+  printf 'Unexpected injected email header\n' >&2
+  exit 1
+fi
+for option in --email-to --email-from --email-subject-prefix; do
+  NETWORK_SCENARIO=unavailable "${repo_root}/brew-upgrade.sh" --config "${tmp_dir}/config" \
+    --email-summary --email-to ops@example.org --email-from brew@example.org \
+    --email-config "${tmp_dir}/msmtp.conf" --dry-run-email \
+    "${option}" $'value\r\nInjected: value' >"${tmp_dir}/email" 2>"${tmp_dir}/warning"
+  [[ ! -s "${tmp_dir}/email" ]]
+  grep -Fq 'contains a line break. Skipping email summary.' "${tmp_dir}/warning"
+done
 printf 'network readiness test passed\n'

@@ -622,7 +622,20 @@ computer_name() {
   if [[ -z "${name}" ]]; then
     name="$(hostname -s)"
   fi
+  name="${name//$'\r'/ }"
+  name="${name//$'\n'/ }"
   printf '%s\n' "${name}"
+}
+
+format_email_display_name() {
+  local name
+
+  name="$1"
+  name="${name//$'\r'/ }"
+  name="${name//$'\n'/ }"
+  name="${name//\\/\\\\}"
+  name="${name//\"/\\\"}"
+  printf '"%s"' "${name}"
 }
 
 send_summary_email() {
@@ -633,6 +646,8 @@ send_summary_email() {
   local payload
   local message_date
   local summary_body
+  local display_name
+  local header_value
 
   status_text="$1"
 
@@ -664,15 +679,22 @@ send_summary_email() {
     warn_message "EMAIL_FROM is not configured and msmtp config has no from. Skipping email summary."
     return
   fi
+  for header_value in "${EMAIL_TO}" "${from_address}" "${EMAIL_SUBJECT_PREFIX}"; do
+    if [[ "${header_value}" == *$'\r'* || "${header_value}" == *$'\n'* ]]; then
+      warn_message "Email address or subject prefix contains a line break. Skipping email summary."
+      return
+    fi
+  done
   if [[ -z "${EMAIL_FROM_NAME}" ]]; then
     EMAIL_FROM_NAME="$(computer_name)"
   fi
+  display_name="$(format_email_display_name "${EMAIL_FROM_NAME}")"
   subject="${EMAIL_SUBJECT_PREFIX} brew upgrade ${status_text} on $(computer_name)"
   message_date="$(LC_ALL=C date -R)"
   summary_body="$(build_summary "${status_text}")"
 
   payload="$(cat <<EOF_PAYLOAD
-From: ${EMAIL_FROM_NAME} <${from_address}>
+From: ${display_name} <${from_address}>
 To: ${EMAIL_TO}
 Subject: ${subject}
 Date: ${message_date}

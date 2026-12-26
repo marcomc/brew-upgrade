@@ -12,7 +12,8 @@ All notable changes to this project will be documented in this file.
 - Run the LaunchAgent at login to cover missed daily runs, and retain launchd
   output in log files for troubleshooting.
 - Use the macOS ComputerName for the default email display name and subject,
-  with a short hostname fallback.
+  with a short hostname fallback. Quote and escape sender display names in
+  email headers.
 
 ## [0.4.1] - 2026-05-27 - Regression test for failure summaries
 
