@@ -78,6 +78,10 @@ Supported keys:
 - `EMAIL_TO`
 - `EMAIL_FROM`
 - `EMAIL_FROM_NAME`
+
+  Overrides the sender display name. When empty or unset, the script uses the
+  macOS ComputerName, falling back to the short hostname. `--email-from-name`
+  takes precedence over the config.
 - `EMAIL_SUBJECT_PREFIX`
 - `EMAIL_CONFIG`
 
@@ -110,6 +114,7 @@ Then edit values for your environment (paths, sender name, recipient email, etc.
   Homebrew would install, and changelog details since the installed version
   when release notes are available.
 - `--dry-run-email`: Print the generated email payload and skip sending.
+- `--wait-for-network`: Wait for GitHub and the Homebrew formula API before updating.
 - `--version`: Print the script version.
 - `--help`: Show usage.
 
@@ -348,6 +353,7 @@ chmod 700 ~/.local/bin/msmtp-gmail-oauth2-token
 
 The repository ships a ready-to-use template at
 `launchagent/com.homebrew.upgrade.plist`. It runs `brew-upgrade` daily at 07:00
+and whenever the agent loads (including login and installation),
 with `--greedy --email-summary`. Email recipient and other options are read from
 `~/.brew-upgrade.conf`.
 
@@ -360,6 +366,24 @@ make launchagent-install
 `make launchagent-install` substitutes `__HOME__` with your actual `$HOME` path,
 writes the plist to `~/Library/LaunchAgents/com.homebrew.upgrade.plist`, and
 bootstraps the agent. Re-running the command updates and reloads it safely.
+Loading the agent starts an upgrade immediately. Running at login also covers
+days when the Mac was powered off or logged out at 07:00; each login can start
+another upgrade. A sleeping Mac runs a missed calendar job when it wakes.
+Scheduled runs wait for HTTPS access to GitHub and the Homebrew API before
+updating. The gate retries up to six times with ten seconds between attempts;
+if readiness is not established, the run reports failure without upgrading.
+Use `--wait-for-network` to enable the same check for a manual run.
+
+Launchd output is retained in `~/Library/Logs/brew-upgrade-launchd.stdout.log`
+and `~/Library/Logs/brew-upgrade-launchd.stderr.log`, including failures that
+occur before the script can send its summary.
+
+If your shell sets `HOMEBREW_CASK_OPTS` to use a custom application directory,
+put the same setting in `~/.homebrew/brew.env` so scheduled Homebrew commands
+use it too. Shell startup files are not read by launchd. Before migrating an
+App Store application, retain its bundle as a backup outside application
+directories, then upgrade the matching Homebrew cask without `--zap` to
+preserve application data.
 
 To unload and remove:
 
@@ -399,6 +423,7 @@ warning in the log (`WARNING: msmtp is not installed or not in PATH`).
       <string>__HOME__/.local/bin/brew-upgrade</string>
       <string>--greedy</string>
       <string>--email-summary</string>
+      <string>--wait-for-network</string>
     </array>
 
     <key>EnvironmentVariables</key>
@@ -406,6 +431,14 @@ warning in the log (`WARNING: msmtp is not installed or not in PATH`).
       <key>PATH</key>
       <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Logs/brew-upgrade-launchd.stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Logs/brew-upgrade-launchd.stderr.log</string>
 
     <key>StartCalendarInterval</key>
     <dict>

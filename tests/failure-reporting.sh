@@ -143,9 +143,11 @@ if [[ -e "${TMPDIR}/config-eval-pwned" ]]; then
   fail "config parser executed shell syntax"
 fi
 
-literal_from_marker="From: \$(touch \""
+literal_from_marker="From: \"\$(touch \\\""
 assert_file_contains "${TMPDIR}/stdout" "${literal_from_marker}"
 assert_file_contains "${TMPDIR}/stdout" "Subject: \$HOME_BACKUP ${TMPDIR}/home/subject \$USER_NAME config-user/suffix"
+expected_host="$(/usr/sbin/scutil --get ComputerName 2>/dev/null || hostname -s)"
+assert_file_contains "${TMPDIR}/stdout" "on ${expected_host}"
 assert_file_contains "${TMPDIR}/stdout" "Failure Details:"
 assert_file_contains "${TMPDIR}/stdout" "Exit Code: 42"
 assert_file_contains "${TMPDIR}/stdout" "Actionable Errors:"

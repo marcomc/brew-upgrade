@@ -10,6 +10,7 @@
       <string>__HOME__/.local/bin/brew-upgrade</string>
       <string>--greedy</string>
       <string>--email-summary</string>
+      <string>--wait-for-network</string>
     </array>
 
     <key>EnvironmentVariables</key>
@@ -17,6 +18,14 @@
       <key>PATH</key>
       <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Logs/brew-upgrade-launchd.stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Logs/brew-upgrade-launchd.stderr.log</string>
 
     <key>StartCalendarInterval</key>
     <dict>

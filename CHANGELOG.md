@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.2] - 2026-12-26
+
+### Fixed
+
+- Scheduled runs now wait for GitHub and the Homebrew formula API before
+  updating, with bounded retries and a failure summary if either remains
+  unavailable. Manual runs can opt in with `--wait-for-network`.
+- Run the LaunchAgent at login to cover missed daily runs, and retain launchd
+  output in log files for troubleshooting.
+- Use the macOS ComputerName for the default email display name and subject,
+  with a short hostname fallback. Quote and escape sender display names in
+  email headers.
+
 ## [0.4.1] - 2026-05-27 - Regression test for failure summaries
 
 ### Added
