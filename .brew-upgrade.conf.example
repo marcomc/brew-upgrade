@@ -20,8 +20,8 @@ EMAIL_TO=""
 # Default From email address.
 EMAIL_FROM=""
 
-# Default From display name.
-EMAIL_FROM_NAME="brew-upgrade"
+# From display name override; empty uses the macOS ComputerName.
+EMAIL_FROM_NAME=""
 
 # Default mail subject prefix.
 EMAIL_SUBJECT_PREFIX="[brew-upgrade]"

@@ -31,6 +31,7 @@ install: ## Install script and seed user config
 
 test: ## Run regression tests
 	tests/failure-reporting.sh
+	tests/network-readiness.sh
 
 token-helper-install: ## Install OAuth helper that exchanges the Keychain refresh token
 	@mkdir -p "$(BINDIR)"
@@ -52,7 +53,7 @@ uninstall: ## Remove installed script
 	@echo "Removed $(BINDIR)/$(TARGET)"
 
 launchagent-install: ## Install and load the LaunchAgent (scheduled daily run)
-	@mkdir -p "$(HOME)/Library/LaunchAgents"
+	@mkdir -p "$(HOME)/Library/LaunchAgents" "$(HOME)/Library/Logs"
 	sed 's|__HOME__|$(HOME)|g' "$(LAUNCHAGENT_TEMPLATE)" > "$(LAUNCHAGENT_DEST)"
 	@echo "Installed LaunchAgent to $(LAUNCHAGENT_DEST)"
 	launchctl bootout gui/$$(id -u) "$(LAUNCHAGENT_DEST)" 2>/dev/null || true

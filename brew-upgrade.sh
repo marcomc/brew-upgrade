@@ -11,13 +11,14 @@ BREW_PATH="/opt/homebrew/bin/brew"
 EMAIL_SUMMARY=false
 EMAIL_TO=""
 EMAIL_FROM=""
-EMAIL_FROM_NAME="brew-upgrade"
+EMAIL_FROM_NAME=""
 EMAIL_SUBJECT_PREFIX="[brew-upgrade]"
 EMAIL_CONFIG="${HOME}/.config/msmtp/config"
 DRY_RUN=false
 DRY_RUN_EMAIL=false
+WAIT_FOR_NETWORK=false
 INFO_PACKAGE=""
-SCRIPT_VERSION="0.4.1"
+SCRIPT_VERSION="0.4.2"
 BREW_EXIT_CODE=""
 
 BREW_UPGRADE_ARGS=()
@@ -44,6 +45,7 @@ Options:
   --dry-run                       Show pending Homebrew upgrades without installing them.
   --info <package>                Show metadata, install files, and changelog details.
   --dry-run-email                 Print email payload and skip send.
+  --wait-for-network              Wait for Homebrew network endpoints before updating.
   --version                       Print script version.
   --help                          Show this help message.
 
@@ -328,6 +330,36 @@ run_brew_command() {
   return "${status}"
 }
 
+wait_for_network() {
+  local attempt
+  local endpoint
+  local ready
+
+  for ((attempt = 1; attempt <= 6; attempt++)); do
+    ready=true
+    for endpoint in https://github.com https://formulae.brew.sh/api/formula.json; do
+      if ! curl --fail --silent --show-error --head --connect-timeout 5 --max-time 10 \
+        --output /dev/null "${endpoint}" 2>/dev/null; then
+        ready=false
+        break
+      fi
+    done
+    if [[ "${ready}" == "true" ]]; then
+      append_log "Homebrew network endpoints ready (attempt ${attempt})."
+      return 0
+    fi
+    append_log "Homebrew network endpoint unavailable: ${endpoint} (attempt ${attempt}/6)."
+    if [[ "${attempt}" -lt 6 ]]; then
+      sleep 10
+    fi
+  done
+
+  ERROR_LINES=("Error: Homebrew network endpoints unavailable after readiness retries: ${endpoint}")
+  append_log "${ERROR_LINES[0]}"
+  printf '%s\n' "${ERROR_LINES[@]}" >&2
+  return 1
+}
+
 build_summary() {
   local status_text
   local now_text
@@ -583,6 +615,16 @@ extract_from_address() {
   printf '%s@%s\n' "${USER}" "${host_name}"
 }
 
+computer_name() {
+  local name
+
+  name="$(/usr/sbin/scutil --get ComputerName 2>/dev/null || true)"
+  if [[ -z "${name}" ]]; then
+    name="$(hostname -s)"
+  fi
+  printf '%s\n' "${name}"
+}
+
 send_summary_email() {
   local status_text
   local resolved_email_config
@@ -622,7 +664,10 @@ send_summary_email() {
     warn_message "EMAIL_FROM is not configured and msmtp config has no from. Skipping email summary."
     return
   fi
-  subject="${EMAIL_SUBJECT_PREFIX} brew upgrade ${status_text} on $(hostname)"
+  if [[ -z "${EMAIL_FROM_NAME}" ]]; then
+    EMAIL_FROM_NAME="$(computer_name)"
+  fi
+  subject="${EMAIL_SUBJECT_PREFIX} brew upgrade ${status_text} on $(computer_name)"
   message_date="$(LC_ALL=C date -R)"
   summary_body="$(build_summary "${status_text}")"
 
@@ -1133,6 +1178,10 @@ while [[ "$#" -gt 0 ]]; do
       DRY_RUN_EMAIL=true
       shift
       ;;
+    --wait-for-network)
+      WAIT_FOR_NETWORK=true
+      shift
+      ;;
     --version)
       printf 'brew-upgrade %s\n' "${SCRIPT_VERSION}"
       exit 0
@@ -1168,8 +1217,16 @@ CURRENT_DATE="$(date)"
 append_log "${CURRENT_DATE}"
 append_log ""
 
-run_brew_command "${BREW_PATH}" update
-RETVAL=$?
+if [[ "${WAIT_FOR_NETWORK}" == "true" ]]; then
+  wait_for_network
+  RETVAL=$?
+else
+  RETVAL=0
+fi
+if [[ "${RETVAL}" -eq 0 ]]; then
+  run_brew_command "${BREW_PATH}" update
+  RETVAL=$?
+fi
 if [[ "${RETVAL}" -eq 0 ]]; then
   run_brew_command "${BREW_PATH}" upgrade "${BREW_UPGRADE_ARGS[@]}"
   RETVAL=$?
