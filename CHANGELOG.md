@@ -26,6 +26,10 @@ All notable changes to this project will be documented in this file.
 
 ## [0.1.0] - 2026-02-18
 
+> Historical backfill. The original 0.1.0 source snapshot was not preserved in
+> Git. This tag uses the earliest available project snapshot, which also
+> contains the email summary functionality documented in 0.2.0.
+
 ### Added (Initial Release)
 
 - Initial project scaffold for `brew-upgrade`.
